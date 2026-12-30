@@ -5,12 +5,14 @@ import com.shopledger.domain.Product;
 import com.shopledger.repo.CustomerRepository;
 import com.shopledger.repo.ProductRepository;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import java.math.BigDecimal;
 import java.util.List;
 
 @Configuration
+@ConditionalOnProperty(name = "shopledger.demo-data.enabled", havingValue = "true", matchIfMissing = true)
 public class DemoData {
     @Bean
     ApplicationRunner seedDemoData(ProductRepository products, CustomerRepository customers) {

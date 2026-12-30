@@ -75,6 +75,58 @@ For Docker, set `POSTGRES_PASSWORD` before running `docker compose up -d` from t
 
 For a file based H2 development database, run `mvn spring-boot:run "-Dspring-boot.run.profiles=h2"` from `backend`. H2 and PostgreSQL data are stored separately.
 
+## Deploy with Supabase, Render and Vercel
+
+The backend Dockerfile is in `backend/Dockerfile`. The following steps use Render for the Spring Boot service and Vercel for the React frontend.
+
+1. In Supabase, open **Connect → Session pooler** and copy the host, port, database and username.
+2. In Render, create a Web Service from this GitHub repository. Choose Docker and set the root directory to `backend`. Set the health check path to `/api/auth/status`.
+3. Set these environment variables on the Render service, using your Supabase connection details.
+
+   ```text
+   SPRING_PROFILES_ACTIVE=postgres
+   DB_URL=jdbc:postgresql://YOUR_POOLER_HOST:5432/postgres?sslmode=require
+   DB_USERNAME=YOUR_POOLER_USERNAME
+   DB_PASSWORD=YOUR_DATABASE_PASSWORD
+   DEMO_DATA_ENABLED=false
+   CORS_ALLOWED_ORIGINS=https://YOUR_VERCEL_APP.vercel.app
+   ```
+
+   Enter the password in Render's environment settings. The application creates its tables on startup. Existing local data is not copied automatically.
+4. (Optional) To copy your existing local PostgreSQL data into Supabase before or after creating the schema, start local PostgreSQL and run `pg_dump` / `psql` using Supabase's Session pooler URL.
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\start-postgres-local.ps1
+   $pgBin = 'C:\Program Files\PostgreSQL\18\bin'
+   $secrets = @(Get-Content '.\backend\data\postgres-local-credentials.secret')
+   $env:PGPASSWORD = [System.Net.NetworkCredential]::new('', (ConvertTo-SecureString $secrets[1])).Password
+   & "$pgBin\pg_dump.exe" -h 127.0.0.1 -p 55432 -U shopledger -d shopledger --no-owner --no-privileges -f .\tmp\shopledger-local.sql
+   $env:PGPASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Supabase database password' -AsSecureString)).Password
+   $env:PGSSLMODE = 'require'
+   & "$pgBin\psql.exe" -v ON_ERROR_STOP=1 -h YOUR_POOLER_HOST -p 5432 -U YOUR_POOLER_USERNAME -d postgres -f .\tmp\shopledger-local.sql
+   Remove-Item Env:PGPASSWORD, Env:PGSSLMODE -ErrorAction SilentlyContinue
+   Remove-Item .\tmp\shopledger-local.sql -Force -ErrorAction SilentlyContinue
+   ```
+
+5. Deploy the backend and copy its Render URL.
+6. Import the repository into Vercel with root directory `frontend`, framework Vite, build command `npm run build` and output directory `dist`.
+7. Add `frontend/vercel.json` with the actual Render URL so the frontend's `/api` requests reach Spring Boot, and set `CORS_ALLOWED_ORIGINS` on Render to your final Vercel URL.
+
+   ```json
+   {
+     "rewrites": [
+       {
+         "source": "/api/:path*",
+         "destination": "https://YOUR_RENDER_SERVICE.onrender.com/api/:path*"
+       }
+     ]
+   }
+   ```
+
+   Commit the file and redeploy the frontend. The development proxy in `vite.config.js` is for local use.
+
+To load sample products and customers on an empty database, set `DEMO_DATA_ENABLED=true`. It defaults to true for local development.
+
 ## Verify
 
 Run `mvn test` from `backend` for the JUnit pricing and inventory tests. Run `npm ci` and `npm run build` from `frontend` for the React build. GitHub Actions runs both checks on pushes and pull requests.
