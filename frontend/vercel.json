@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://shopledger-api-ij52.onrender.com/api/:path*"
+    }
+  ]
+}
